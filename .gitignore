@@ -1,0 +1,5 @@
+# ビルド結果・テストの出力 (.uild.ps1 / .uild.ps1 -Test で作り直せる)
+build/
+
+# sjasmplus に付属のサンプル (使わない)
+tools/sjasmplus/examples/
