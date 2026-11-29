@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -20,6 +21,7 @@ public class ConvertOptions
     public int Brightness;      // -100..100
     public int Contrast;        // -100..100
     public int Saturation;      // -100..100
+    public bool InfoBand;       // 画面の下に「MSX AirFrame / 画面モード / 解像度」の帯を入れる
 
     public ConvertOptions Clone() { return (ConvertOptions)MemberwiseClone(); }
 }
@@ -231,19 +233,157 @@ public static class MsxConvert
     // 画面の縦横比: MSX の 256 ドットの横幅 1 ドットは縦の 8/7 (NTSC の実機)
     public const double PixelAspect = 8.0 / 7.0;
 
-    // 切り抜き枠の縦横比 (幅 / 高さ)。realAspect=false なら正方形ドット扱い
-    public static double CropAspect(bool realAspect)
+    // 情報帯の高さ (ライン数)。帯を入れると絵の部分は 212 - 14 = 198 ライン
+    public const int BandLines = 14;
+
+    public static int PictureLines(bool band) { return band ? MsxImage.Lines - BandLines : MsxImage.Lines; }
+
+    // 切り抜き枠の縦横比 (幅 / 高さ)。realAspect=false なら正方形ドット扱い。band=true なら情報帯の分だけ横長
+    public static double CropAspect(bool realAspect, bool band)
     {
-        return 256.0 * (realAspect ? PixelAspect : 1.0) / MsxImage.Lines;
+        return 256.0 * (realAspect ? PixelAspect : 1.0) / PictureLines(band);
     }
+
+    public static double CropAspect(bool realAspect) { return CropAspect(realAspect, false); }
 
     // src の crop (元画像の座標。はみ出した所は黒) を MSX の画面に変換する
     public static MsxImage Convert(Bitmap src, RectangleF crop, ConvertOptions opt)
     {
-        int w = MsxImage.Width(opt.Mode), h = MsxImage.Lines;
+        int w = MsxImage.Width(opt.Mode), h = PictureLines(opt.InfoBand);
         float[] px = Sample(src, crop, w, h, opt.Scale);
         Adjust(px, opt);
-        return Quantize(px, w, h, opt);
+        var img = Quantize(px, w, h, opt);
+        if (opt.InfoBand) DrawBand(img, opt);
+        return img;
+    }
+
+    // ---- 情報帯 (写真の撮影データのように、画面の下に名前と画面モードを書く) ----
+    // 色は黒・灰・白の 3 つだけ。どのモードでもこの 3 色はそのまま出せるようにしてある
+
+    public const int BandGray = 0x555, BandWhite = 0x777;     // パレット形式 (r<<8|g<<4|b)
+    static readonly int[] BandColors = { 0, BandGray, BandWhite };
+
+    // 右側に並べる項目 (横 256 ドットに入るように短く。入りきらなければ後ろから省く)
+    public static string[] BandItems(ConvertOptions o)
+    {
+        string res = o.Mode == MsxMode.Screen7 ? "512x212" : "256x212", col;
+        switch (o.Mode)
+        {
+            case MsxMode.Screen8: col = "256 COLORS"; break;
+            case MsxMode.Screen10: col = "YJK+16 COLORS"; break;
+            case MsxMode.Screen12: col = "19268 COLORS"; break;
+            default: col = "16/512 COLORS"; break;
+        }
+        return new[] { "SCREEN " + (int)o.Mode, res, col };     // SCREEN 10 と 11 は同じ表示なので "SCREEN 10"
+    }
+
+    // 256 x BandLines のドットごとの色 (0 黒 / 1 灰 / 2 白)
+    public static byte[] BandPixels(ConvertOptions o)
+    {
+        const int W = 256, H = BandLines, Y0 = 2;
+        var lv = new byte[W * H];
+        using (var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(bmp))
+            using (var font = new Font("MS Gothic", 10, GraphicsUnit.Pixel))
+            using (var white = new SolidBrush(Color.FromArgb(255, 255, 255)))
+            using (var gray = new SolidBrush(Color.FromArgb(150, 150, 150)))
+            {
+                g.Clear(Color.Black);
+                g.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;   // 1 ドットでくっきり (にじませない)
+                var sf = StringFormat.GenericTypographic;
+                const string name = "MSX AirFrame";
+                g.DrawString(name, font, white, 4, Y0, sf);
+                float left = 4 + g.MeasureString(name, font, 1000, sf).Width + 6;
+                var items = new List<string>(BandItems(o));
+                string text;
+                while (true)
+                {
+                    text = string.Join(" | ", items.ToArray());
+                    if (items.Count <= 1 || W - 4 - g.MeasureString(text, font, 1000, sf).Width >= left) break;
+                    items.RemoveAt(items.Count - 1);
+                }
+                float tw = g.MeasureString(text, font, 1000, sf).Width;
+                g.DrawString(text, font, gray, W - 4 - tw, Y0, sf);
+            }
+            var d = bmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var buf = new int[W * H];
+            for (int y = 0; y < H; y++) Marshal.Copy(d.Scan0 + y * d.Stride, buf, y * W, W);
+            bmp.UnlockBits(d);
+            for (int i = 0; i < buf.Length; i++)
+            {
+                int v = (buf[i] >> 8) & 255;
+                lv[i] = (byte)(v > 200 ? 2 : v > 75 ? 1 : 0);
+            }
+        }
+        return lv;
+    }
+
+    static int PalIndex(int[] pal, int p)
+    {
+        for (int i = 0; i < 16; i++) if (pal[i] == p) return i;
+        var rgbs = new int[16];
+        for (int i = 0; i < 16; i++) rgbs[i] = MsxImage.PaletteRgb(pal[i]);
+        int c = MsxImage.PaletteRgb(p);
+        return Nearest(rgbs, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+    }
+
+    // 絵の下 (PictureLines 以降) に情報帯を書き込む
+    static void DrawBand(MsxImage img, ConvertOptions o)
+    {
+        var lv = BandPixels(o);
+        int top = PictureLines(true), bpl = MsxImage.BytesPerLine(img.Mode);
+        int[] idx = { PalIndex(img.Palette, 0), PalIndex(img.Palette, BandGray), PalIndex(img.Palette, BandWhite) };
+        byte[] s8 = { 0, 5 << 5 | 5 << 2 | 2, 0xFF };     // SCREEN 8: 黒 / 灰 (R=G=B=5) / 白
+        for (int y = 0; y < BandLines; y++)
+        {
+            int row = (top + y) * bpl, src = y * 256;
+            switch (img.Mode)
+            {
+                case MsxMode.Screen5:
+                    for (int x = 0; x < 256; x += 2) img.Data[row + x / 2] = (byte)(idx[lv[src + x]] << 4 | idx[lv[src + x + 1]]);
+                    break;
+                case MsxMode.Screen7:
+                    // 横 512 ドットなので、256 ドットの帯を横 2 倍にする
+                    for (int x = 0; x < 256; x++) img.Data[row + x] = (byte)(idx[lv[src + x]] * 0x11);
+                    break;
+                case MsxMode.Screen8:
+                    for (int x = 0; x < 256; x++) img.Data[row + x] = s8[lv[src + x]];
+                    break;
+                case MsxMode.Screen10:
+                    // パレットのドット (A=1) で書く。J, K は使わないので 0
+                    for (int x = 0; x < 256; x++) img.Data[row + x] = (byte)(idx[lv[src + x]] << 4 | 8);
+                    break;
+                default:
+                    // SCREEN 12: 文字のある 4 ドットは J=K=3 にすると Y=21 がちょうど灰、Y=31 が白、Y=0 はほぼ黒。
+                    // 文字のない 4 ドットは J=K=0, Y=0 で真っ黒
+                    for (int x = 0; x < 256; x += 4)
+                    {
+                        bool any = lv[src + x] != 0 || lv[src + x + 1] != 0 || lv[src + x + 2] != 0 || lv[src + x + 3] != 0;
+                        int jk = any ? 3 : 0;
+                        int[] low = { jk & 7, jk >> 3 & 7, jk & 7, jk >> 3 & 7 };
+                        for (int i = 0; i < 4; i++)
+                        {
+                            int l = lv[src + x + i];
+                            img.Data[row + x + i] = (byte)((l == 2 ? 31 : l == 1 ? 21 : 0) << 3 | low[i]);
+                        }
+                    }
+                    break;
+            }
+        }
+    }
+
+    // must の色を必ず含む 16 色のパレット (残りは絵から選ぶ)。暗い順に並べる
+    static int[] PaletteWith(float[] px, float[] weight, int[] must)
+    {
+        var list = new List<int>();
+        foreach (int m in must) if (!list.Contains(m)) list.Add(m);
+        foreach (int p in ChoosePalette(px, weight, 16 - list.Count)) if (!list.Contains(p)) list.Add(p);
+        if (list.Count < 16)
+            foreach (int p in ChoosePalette(px, weight, 16)) { if (list.Count >= 16) break; if (!list.Contains(p)) list.Add(p); }
+        for (int v = 0; v < 512 && list.Count < 16; v++) if (!list.Contains(Pal9(v))) list.Add(Pal9(v));
+        list.Sort((p, q) => Luma(p).CompareTo(Luma(q)));
+        return list.ToArray();
     }
 
     // 縮小・切り抜きをして 0-255 の RGB (float) を返す
@@ -335,7 +475,7 @@ public static class MsxConvert
         {
             case MsxMode.Screen5:
             case MsxMode.Screen7:
-                img.Palette = ChoosePalette(px, null, 16);
+                img.Palette = opt.InfoBand ? PaletteWith(px, null, BandColors) : ChoosePalette(px, null, 16);
                 QuantizePalette(px, w, h, img, opt.Dither);
                 img.Backdrop = (byte)Darkest(img.Palette);
                 break;
@@ -346,7 +486,7 @@ public static class MsxConvert
                 EncodeYjk(px, w, h, img, opt.Dither, false);
                 break;
             case MsxMode.Screen10:
-                EncodeYae(px, w, h, img, opt.Dither);
+                EncodeYae(px, w, h, img, opt.Dither, opt.InfoBand);
                 break;
         }
         return img;
@@ -716,7 +856,7 @@ public static class MsxConvert
     }
 
     // SCREEN 10/11: まず YJK だけで変換して誤差の大きいドットを調べ、そこを直せる 16 色をパレットにする
-    static void EncodeYae(float[] px, int w, int h, MsxImage img, DitherMode dm)
+    static void EncodeYae(float[] px, int w, int h, MsxImage img, DitherMode dm, bool band)
     {
         int n = w * h;
         var weight = new float[n];
@@ -739,13 +879,8 @@ public static class MsxConvert
                 }
             }
         // SCREEN 10/11 の周辺色 (R#7) はパレットの番号で出る (実機で確認)。周りを黒にするため、
-        // 1 色は必ず黒 (000) にする (黒は YJK でも出せるので、絵への影響は小さい)
-        var pal = ChoosePalette(px, weight, 15);
-        var list = new List<int>(pal);
-        list.Add(list.Contains(0) ? ChoosePalette(px, weight, 16)[15] : 0);
-        if (new HashSet<int>(list).Count < 16) list = new List<int>(ChoosePalette(px, weight, 16));
-        list.Sort((p, q) => Luma(p).CompareTo(Luma(q)));
-        img.Palette = list.ToArray();
+        // 1 色は必ず黒 (000) にする (黒は YJK でも出せるので、絵への影響は小さい)。情報帯があれば灰と白も
+        img.Palette = PaletteWith(px, weight, band ? BandColors : new[] { 0 });
         EncodeYjk(px, w, h, img, dm, true);
         img.Backdrop = (byte)Darkest(img.Palette);
     }

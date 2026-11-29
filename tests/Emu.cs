@@ -313,7 +313,7 @@ public static class Emu
         var crop = new RectangleF(0, (600 - 800 / 1.38f) / 2, 800, 800 / 1.38f);
         var imgs = new Dictionary<MsxMode, MsxImage>();
         foreach (MsxMode m in new[] { MsxMode.Screen5, MsxMode.Screen7, MsxMode.Screen8, MsxMode.Screen10, MsxMode.Screen12 })
-            imgs[m] = MsxConvert.Convert(src, crop, new ConvertOptions { Mode = m });
+            imgs[m] = MsxConvert.Convert(src, crop, new ConvertOptions { Mode = m, InfoBand = true });     // 情報帯つき
 
         Console.WriteLine("--- 起動 (MSX2+, 依頼なし)");
         files = new Dictionary<string, byte[]>();
@@ -414,13 +414,18 @@ public static class Emu
         Check(def, "パレットを標準に戻した");
         Check(cpu.SP == 0xF000, "スタックが元どおり");
 
-        Console.WriteLine("--- 起動時に依頼が残っていれば表示する (写真立て)");
+        Console.WriteLine("--- 起動時に残っている依頼は表示しない (起動後に送られた絵だけ表示)");
         files = new Dictionary<string, byte[]>();
         Put("AF0007.AFI", imgs[MsxMode.Screen12].ToAfi());
         PutText("AIRFRAME.REQ", Req(7, "AF0007.AFI"));
         Boot(2);
-        Run(20);
-        Check(Shows(imgs[MsxMode.Screen12], null), "前回の絵を表示");
+        int opensBoot = afiOpens;
+        Run(400);
+        Check(!exited && vreg[0] == 0 && vreg[1] == 0x70 && afiOpens == opensBoot && beeps == 0, "前回の絵は出さず、テキスト画面で待つ");
+        Put("AF0008.AFI", imgs[MsxMode.Screen8].ToAfi());
+        PutText("AIRFRAME.REQ", Req(8, "AF0008.AFI"));
+        Run(130);
+        Check(Shows(imgs[MsxMode.Screen8], null), "起動後に送った絵は表示");
 
         Console.WriteLine("--- MSX2 (V9938)");
         files = new Dictionary<string, byte[]>();

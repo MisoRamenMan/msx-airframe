@@ -102,7 +102,9 @@ public class MainForm : Form
     ComboBox modeBox, ditherBox, scaleBox;
     TrackBar brightBar, contrastBar, satBar;
     Label brightVal, contrastVal, satVal;
-    CheckBox aspectCheck, scanCheck;
+    CheckBox aspectCheck, scanCheck, bandCheck;
+
+    double CropAspectNow() { return MsxConvert.CropAspect(aspectCheck.Checked, bandCheck.Checked); }
     TextBox hostBox;
     ToolStripButton sendButton;
     ToolStripStatusLabel status;
@@ -224,13 +226,15 @@ public class MainForm : Form
         AddRow(opt, "コントラスト", contrastBar, contrastVal);
         AddRow(opt, "彩度", satBar, satVal);
         aspectCheck = new CheckBox { Text = "実機の縦横比 (横長ドット 8:7)", AutoSize = true, Checked = true };
-        aspectCheck.CheckedChanged += (s, e) => { cropView.Aspect = MsxConvert.CropAspect(aspectCheck.Checked); preview.RealAspect = aspectCheck.Checked; preview.Invalidate(); };
+        aspectCheck.CheckedChanged += (s, e) => { if (bandCheck == null) return; cropView.Aspect = CropAspectNow(); preview.RealAspect = aspectCheck.Checked; preview.Invalidate(); };
+        bandCheck = new CheckBox { Text = "下に情報帯 (名前・画面モード・解像度)", AutoSize = true, Checked = true };
+        bandCheck.CheckedChanged += (s, e) => { cropView.SetAspectKeepWidth(CropAspectNow()); Changed(); };
         scanCheck = new CheckBox { Text = "走査線を重ねる (見え方のみ)", AutoSize = true };
         scanCheck.CheckedChanged += (s, e) => { preview.Scanlines = scanCheck.Checked; preview.Invalidate(); };
         var resetBtn = new Button { Text = "調整を戻す", AutoSize = true };
         resetBtn.Click += (s, e) => { brightBar.Value = 0; contrastBar.Value = 0; satBar.Value = 0; };
         var checks = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
-        checks.Controls.Add(aspectCheck); checks.Controls.Add(scanCheck); checks.Controls.Add(resetBtn);
+        checks.Controls.Add(bandCheck); checks.Controls.Add(aspectCheck); checks.Controls.Add(scanCheck); checks.Controls.Add(resetBtn);
         opt.Controls.Add(checks, 0, opt.RowCount);
         opt.SetColumnSpan(checks, 3);
         opt.RowCount++;
@@ -303,6 +307,7 @@ public class MainForm : Form
             Dither = (DitherMode)Math.Max(0, ditherBox.SelectedIndex),
             Scale = (ScaleMode)Math.Max(0, scaleBox.SelectedIndex),
             Brightness = brightBar.Value, Contrast = contrastBar.Value, Saturation = satBar.Value,
+            InfoBand = bandCheck.Checked,
         };
     }
 
@@ -417,7 +422,7 @@ public class MainForm : Form
     {
         var it = new ImageItem { Path = path, Name = name, Work = bmp };
         it.View = bmp.Clone(new Rectangle(0, 0, bmp.Width, bmp.Height), PixelFormat.Format32bppPArgb);
-        it.Crop = CropView.FillRect(bmp.Size, MsxConvert.CropAspect(aspectCheck.Checked));
+        it.Crop = CropView.FillRect(bmp.Size, CropAspectNow());
         thumbs.Images.Add(MakeThumb(bmp));
         var lvi = new ListViewItem(name, thumbs.Images.Count - 1) { Tag = it, ToolTipText = path ?? name };
         list.Items.Add(lvi);
@@ -454,7 +459,7 @@ public class MainForm : Form
         if (it != null)
         {
             // 縦横比の設定が変わっていたら枠を合わせ直す
-            double asp = MsxConvert.CropAspect(aspectCheck.Checked);
+            double asp = CropAspectNow();
             if (Math.Abs(it.Crop.Width / it.Crop.Height - asp) > 0.01) it.Crop = CropView.FillRect(it.Work.Size, asp);
             cropView.Crop = it.Crop;
             SetStatus(it.Name + " (" + it.Work.Width + "×" + it.Work.Height + ")");
@@ -739,7 +744,8 @@ public class MainForm : Form
         scaleBox.SelectedIndex = Math.Min(1, Math.Max(0, SettingInt("scale", 0)));
         aspectCheck.Checked = SettingInt("realAspect", 1) != 0;
         scanCheck.Checked = SettingInt("scanlines", 0) != 0;
-        cropView.Aspect = MsxConvert.CropAspect(aspectCheck.Checked);
+        bandCheck.Checked = SettingInt("infoBand", 1) != 0;
+        cropView.Aspect = CropAspectNow();
         preview.RealAspect = aspectCheck.Checked;
     }
 
@@ -753,6 +759,7 @@ public class MainForm : Form
             settings["scale"] = scaleBox.SelectedIndex.ToString();
             settings["realAspect"] = aspectCheck.Checked ? "1" : "0";
             settings["scanlines"] = scanCheck.Checked ? "1" : "0";
+            settings["infoBand"] = bandCheck.Checked ? "1" : "0";
             Directory.CreateDirectory(dataDir);
             File.WriteAllLines(SettingsPath, settings.Select(kv => kv.Key + "=" + kv.Value), Encoding.UTF8);
         }

@@ -10,7 +10,7 @@
 ;  ESC で BASIC に戻る。
 ;
 ;  AIRFRAME.REQ (1 行):  AIRFRAME <番号> SHOW <ファイル名>
-;    起動時にも読んで表示する (電源を入れると最後に送った絵が出る)。
+;    起動時に残っている依頼は表示しない (覚えておくだけ)。起動後に内容が変わったら表示する。
 ;  AIRFRAME.STS: 起動時に MSX が書く (例 "AIRFRAME 1 V9958 128K")。アプリが機種を知るため。
 ;
 ;  .AFI 形式:
@@ -84,7 +84,7 @@ start:
         ld      (retry),a
         ld      a,1
         ld      (next_page),a   ; 最初の絵は枠 1 へ (テキスト画面の VRAM を壊さない)
-        ld      (poll_cnt),a    ; 起動直後にすぐ AIRFRAME.REQ を見る
+        ld      (poll_cnt),a
 
         ld      hl,msg_title
         call    puts
@@ -112,6 +112,10 @@ start:
         ld      hl,msg_wait
         call    puts
         call    write_status
+        call    read_req        ; 前回の依頼は表示せず、覚えておくだけ (同じ内容なら無視される)
+        call    nc,save_last
+        ld      a,POLL_FRAMES
+        ld      (poll_cnt),a
         ld      a,(JIFFY)
         ld      (last_jiffy),a
 

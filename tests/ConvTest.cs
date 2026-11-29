@@ -115,6 +115,47 @@ public static class ConvTest
             Check(Psnr(MsxConvert.Sample(flat, new RectangleF(0, 0, 64, 53), 256, 212, ScaleMode.Smooth), y.DecodeRgb()) > 30, "単色画像 SCREEN 10");
         }
 
+        Console.WriteLine("--- 情報帯 (画面の下 14 ライン)");
+        {
+            Check(Math.Abs(MsxConvert.CropAspect(true, true) - 256 * 8.0 / 7 / 198) < 1e-9, "情報帯ありの切り抜き枠の比率 " + MsxConvert.CropAspect(true, true).ToString("0.000"));
+            var bmp = MakeIllustration(800, 600);
+            double asp = MsxConvert.CropAspect(true, true);
+            var crop = new RectangleF(0, (float)(600 - 800 / asp) / 2, 800, (float)(800 / asp));
+            var sheet = new List<Bitmap>(); var labels = new List<string>();
+            foreach (var m in modes)
+            {
+                var o = new ConvertOptions { Mode = m, InfoBand = true, Dither = DitherMode.None };
+                var img = MsxConvert.Convert(bmp, crop, o);
+                var lv = MsxConvert.BandPixels(o);
+                var rgb = img.DecodeRgb();
+                int w = MsxImage.Width(m), top = MsxImage.Lines - MsxConvert.BandLines, bad = 0, nw = 0, ng = 0;
+                for (int yy = 0; yy < MsxConvert.BandLines; yy++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int l = lv[yy * 256 + (m == MsxMode.Screen7 ? x / 2 : x)];
+                        int c = rgb[(top + yy) * w + x], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                        bool ok = l == 0 ? r < 40 && g < 40 && b < 40
+                                : l == 1 ? r > 150 && r < 225 && g > 150 && g < 225 && b > 150 && b < 225 && Math.Abs(r - b) < 30
+                                : r > 235 && g > 235 && b > 235;
+                        if (!ok) bad++;
+                        if (l == 2) nw++; else if (l == 1) ng++;
+                    }
+                // 絵の部分は 198 ラインに縮めたもの
+                float[] refPx = MsxConvert.Sample(bmp, crop, w, top, ScaleMode.Smooth);
+                var pic = new int[w * top]; Array.Copy(rgb, pic, pic.Length);
+                double psnr = Psnr(refPx, pic);
+                Check(bad == 0 && nw > 100 && ng > 100 && psnr >= minPsnr[m] - 2,
+                    string.Format("{0,-14} 帯の色 (違う {1}, 白 {2}, 灰 {3})  絵の PSNR {4:0.0} dB  周辺色 {5}", MsxImage.ModeName(m), bad, nw, ng, psnr, img.Backdrop));
+                if (MsxImage.UsesPalette(m))
+                    Check(new HashSet<int>(img.Palette).Count == 16 && Array.IndexOf(img.Palette, 0) >= 0 && Array.IndexOf(img.Palette, 0x777) >= 0
+                          && img.Palette[img.Backdrop] == 0, MsxImage.ModeName(m) + ": パレットに黒・白、周辺色は黒");
+                sheet.Add(Scaled(img.Render(), m)); labels.Add(MsxImage.ModeName(m));
+            }
+            string file = Path.Combine(outDir, "conv-band.png");
+            SaveSheet(sheet, labels, file);
+            Console.WriteLine("  wrote " + file);
+        }
+
         if (fail > 0) { Console.WriteLine(fail + " 件失敗"); return 1; }
         Console.WriteLine("all passed");
         return 0;

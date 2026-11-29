@@ -65,6 +65,22 @@ public class CropView : Control
         }
     }
 
+    // 比率を変える。幅と中心はそのままで高さだけ合わせる (情報帯の切り替え用。横にはみ出さない)
+    public void SetAspectKeepWidth(double value)
+    {
+        if (Math.Abs(aspect - value) < 1e-9) return;
+        aspect = value;
+        if (image != null && crop.Width > 0)
+        {
+            var c = Center(crop);
+            float w = crop.Width, h = (float)(w / aspect);
+            crop = new RectangleF(c.X - w / 2, c.Y - h / 2, w, h);
+            UpdateView();
+            Changed();
+        }
+        Invalidate();
+    }
+
     // 画像からはみ出さない一番大きい枠 (中央)
     public static RectangleF FillRect(Size img, double aspect)
     {
