@@ -1,6 +1,8 @@
 # MSX AirFrame
 
-PC で選んだイラストを MSX2 / MSX2+ の画面に変換し、ESERAMair（WiFi の SRAM ディスク）経由で MSX 実機に表示するアプリです。Windows で操作し、MSX は表示に専念します。SD カードの抜き差しは要りません。
+PC の画像ファイル（PNG・JPEG・BMP・GIF・TIFF）を MSX2 / MSX2+ の画面に変換し、ESERAMair（WiFi で読み書きできる SRAM ディスク）経由で MSX 実機に表示するアプリです。イラストでも写真でもドット絵でも使えます。Windows で操作し、MSX は表示に専念します。
+
+ESERAMair なら、PC から WiFi で絵を送るだけで、MSX の表示が次の絵に切り替わります。MSX のリセットも、カートリッジの抜き差しも要りません。
 
 ```
 PC: AirFrame.exe ──WiFi/REST──▶ ESERAMair (Nextor RAM ディスク)
@@ -20,7 +22,7 @@ MSX: AIRFRAME.BIN ── 2 秒ごとに AIRFRAME.REQ を確認 ──▶ 裏の 
 1. `.\build.ps1` → `build\AirFrame.exe` を起動
 2. ESERAMair のアドレス（例 `192.168.1.50`）を入れて「接続確認」
 3. 「MSX 側を準備…」で `AIRFRAME.BIN` と `AUTOEXEC.BAS` を書き込み、MSX を再起動（最初の 1 回だけ）。すでにほかの `AUTOEXEC.BAS` がある場合は `AUTOEXEC.BAK` として残します（`AUTOEXEC.BAK` がまだないときだけ）
-4. イラストをドラッグ＆ドロップ（「開く…」、Ctrl+V の貼り付け、フォルダごとのドロップも可）
+4. 画像ファイル（PNG・JPEG・BMP・GIF・TIFF）をドラッグ＆ドロップ（「開く…」、Ctrl+V の貼り付け、フォルダごとのドロップも可）
 5. 切り抜き枠で範囲を決める。枠の比率は MSX の画面に固定です
    - 枠の中をドラッグで移動、四隅で大きさ、ホイールで拡大縮小、ダブルクリックで画像いっぱい、矢印キーで 1 ドット（Shift で 10 ドット）
    - 「全体を入れる」にすると画像全体が入り、余白は黒になります
