@@ -121,4 +121,5 @@ MSX を起動し直したときは、前に送った絵は出さず、待ち受�
 
 ## ライセンスとクレジット
 
+- MSX AirFrame: MIT License（`LICENSE`）
 - アセンブラ: sjasmplus 1.24.1（`tools/sjasmplus/`、BSD 3-Clause。全文は THIRD-PARTY-NOTICES.md）
