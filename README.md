@@ -1,7 +1,8 @@
 # MSX AirFrame
 
 <img src="docs/icon.png" width="96" alt="MSX AirFrame のアイコン">
-![Uploading image.png…]()
+<img width="1317" height="803" alt="image" src="https://github.com/user-attachments/assets/d1225422-aa48-41fa-981c-2315e26a6d60" />
+
 
 
 PC の画像ファイル（PNG・JPEG・BMP・GIF・TIFF）を MSX2 / MSX2+ の画面に変換し、ESERAMair（WiFi で読み書きできる SRAM ディスク）経由で MSX 実機に表示するアプリです。イラストでも写真でもドット絵でも使えます。Windows で操作し、MSX は表示に専念します。
