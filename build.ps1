@@ -12,7 +12,7 @@ if ($LASTEXITCODE -ne 0) { throw "assemble failed ($LASTEXITCODE)" }
 # Windows アプリ (AIRFRAME.BIN を埋め込む)。.NET Framework 4.x 付属の csc を使う
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /out:build\AirFrame.exe `
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /out:build\AirFrame.exe /win32icon:app\AirFrame.ico `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll `
     /resource:build\AIRFRAME.BIN,AIRFRAME.BIN `
     app\MainForm.cs app\CropView.cs app\MsxConvert.cs app\EseramClient.cs

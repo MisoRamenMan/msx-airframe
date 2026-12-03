@@ -1,5 +1,7 @@
 # MSX AirFrame
 
+<img src="docs/icon.png" width="96" alt="MSX AirFrame のアイコン">
+
 PC の画像ファイル（PNG・JPEG・BMP・GIF・TIFF）を MSX2 / MSX2+ の画面に変換し、ESERAMair（WiFi で読み書きできる SRAM ディスク）経由で MSX 実機に表示するアプリです。イラストでも写真でもドット絵でも使えます。Windows で操作し、MSX は表示に専念します。
 
 ESERAMair なら、PC から WiFi で絵を送るだけで、MSX の表示が次の絵に切り替わります。MSX のリセットも、カートリッジの抜き差しも要りません。
@@ -99,6 +101,7 @@ MSX を起動し直したときは、前に送った絵は出さず、待ち受�
 - `CropView.cs` … 比率固定の切り抜き枠
 - `MsxConvert.cs` … 変換エンジン（縮小、明るさ等の調整、16 色パレットの選択（メディアンカット＋k-means を 512 色に丸める）、SCREEN 8 の量子化、YJK / YAE の符号化、ディザ）と `.AFI` / BSAVE 形式
 - `EseramClient.cs` … ESERAMair の REST API
+- `AirFrame.ico` … アイコン。`tools/MakeIcon.cs` が MSX の 512 色の範囲のドット絵として作ります（作り直すときは `csc /r:System.Drawing.dll /out:build\MakeIcon.exe tools\MakeIcon.cs` → `build\MakeIcon.exe .`）
 
 ## テスト
 
