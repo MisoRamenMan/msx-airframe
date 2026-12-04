@@ -427,6 +427,35 @@ public static class Emu
         Run(130);
         Check(Shows(imgs[MsxMode.Screen8], null), "起動後に送った絵は表示");
 
+        Console.WriteLine("--- ランチャー (AirDesk) からの依頼 AIRDESK.REQ");
+        Func<string> dsts = () => files.ContainsKey("AIRDESK.STS") ? Encoding.ASCII.GetString(files["AIRDESK.STS"]) : null;
+        files = new Dictionary<string, byte[]>();
+        PutText("AIRDESK.REQ", "AIRDESK 5 QUIT\r\n");
+        Boot(2);
+        Run(300);
+        Check(!exited && dsts() == null, "起動したときに残っていた QUIT では終わらない");
+        PutText("AIRDESK.REQ", "AIRDESK 6 RUN AIRDECK\r\n");
+        Run(130);
+        Check(!exited && dsts() == "AIRDESK 6 BUSY\r\n", "RUN には BUSY: " + dsts());
+        PutText("AIRDESK.REQ", "AIRDESK 7 HOLD 4\r\n");
+        Run(130);
+        Check(!exited && dsts() == "AIRDESK 7 HOLD\r\n", "HOLD: " + dsts());
+        PutText("AIRDESK.REQ", "AIRDESK 8 QUIT\r\n");
+        Run(130);
+        Check(!exited && dsts() == "AIRDESK 7 HOLD\r\n", "HOLD の間は読まない");
+        Run(400);
+        Check(exited && dsts() == "AIRDESK 8 OK\r\n", "HOLD のあとの QUIT で終わる: " + dsts());
+        Check(cpu.SP == 0xF000, "スタックが元どおり");
+        files = new Dictionary<string, byte[]>();
+        Boot(2);
+        Run(10);
+        Put("AF0001.AFI", imgs[MsxMode.Screen8].ToAfi());
+        PutText("AIRFRAME.REQ", Req(1, "AF0001.AFI"));
+        Run(130);
+        PutText("AIRDESK.REQ", "AIRDESK 1 QUIT\r\n");
+        Run(130);
+        Check(exited && dsts() == "AIRDESK 1 OK\r\n" && initxt == 1, "絵を表示中でも、QUIT でテキスト画面に戻って終わる (起動時にファイルがなくても)");
+
         Console.WriteLine("--- MSX2 (V9938)");
         files = new Dictionary<string, byte[]>();
         Boot(0);
