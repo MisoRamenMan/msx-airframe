@@ -229,7 +229,7 @@ public class EseramClient
         return Encoding.ASCII.GetString(b).IndexOf(BinFile, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    // ESERAMair の状態: "shelf" = アプリ棚 (AirDesk) に登録済み / "shelf-new" = 棚はあるが未登録
+    // ESERAMair の状態: "shelf" = AirDesk のランチャーに登録済み / "shelf-new" = ランチャーはあるが未登録
     //  / AUTOEXEC.BAS が "none" = なし / "ours" = このアプリが書いたもの / "other" = ほかのもの
     public string AutoexecState()
     {
@@ -245,8 +245,8 @@ public class EseramClient
 
     // AIRFRAME.BIN と自動起動の AUTOEXEC.BAS を書き込む。
     // ほかの AUTOEXEC.BAS があれば AUTOEXEC.BAK として残す (BAK が既にあれば上書きしない)。
-    // アプリ棚 (AirDesk) があるときは AUTOEXEC.BAS に触らず、棚に登録する。
-    // 戻り値: 棚に登録したら "SHELF"、AUTOEXEC.BAS を残したら "AUTOEXEC.BAK"、それ以外は null
+    // AirDesk のランチャーがあるときは AUTOEXEC.BAS に触らず、ランチャーに登録する。
+    // 戻り値: ランチャーに登録したら "SHELF"、AUTOEXEC.BAS を残したら "AUTOEXEC.BAK"、それ以外は null
     public string Setup(byte[] viewerBin)
     {
         var cat = GetFile(ShelfCatalog);
@@ -269,15 +269,15 @@ public class EseramClient
         return backup;
     }
 
-    // ---- アプリ棚 (AirDesk) ----
+    // ---- AirDesk のランチャー ----
     //  AIRDESK.CAT: 1 行目 AIRDESK1 / 2 行目 自動起動する ID / 3 行目 待ち秒数 / 4 行目から "ID,タイトル"
     //  (MSX の文字コード = 半角カナは Shift_JIS の 1 バイト文字と同じ)
     public const string ShelfCatalog = "AIRDESK.CAT";
     const string ShelfId = "AIRFRAME";
     const string ShelfTitle = "AirFrame  ｲﾗｽﾄ ﾋﾞｭｰﾜ";
-    // 起動用の BASIC: ビューアを起動し、ESC で BASIC に戻ったら棚に戻る
+    // 起動用の BASIC: ビューアを起動し、ESC で BASIC に戻ったらランチャーに戻る
     public const string ShelfAppText =
-        "10 CLEAR 200,&HA000:BLOAD\"AIRFRAME.BIN\":DEFUSR=&HA000:A=USR(0)\r\n20 RUN \"AIRDESK.BAS\"\r\n";
+        "10 CLEAR 200,&HA000:BLOAD\"AIRFRAME.BIN\":DEFUSR=&HA000:A=USR(0)\r\n20 ON ERROR GOTO 30:OPEN \"AIRDESK.MEM\" FOR INPUT AS #1:INPUT #1,H!:CLOSE #1:CLEAR 200,H!:RUN \"AIRDESK.BAS\"\r\n30 RUN \"AIRDESK.BAS\"\r\n";
 
     static List<string> ReadShelf(byte[] cat)
     {
@@ -290,7 +290,7 @@ public class EseramClient
     void SetupShelf(byte[] viewerBin, byte[] cat)
     {
         var lines = ReadShelf(cat);
-        // すでに棚にあればタイトルは利用者のものを残す
+        // すでにランチャーにあればタイトルは利用者のものを残す
         bool found = false;
         for (int i = 3; i < lines.Count; i++)
             if (lines[i].StartsWith(ShelfId + ",", StringComparison.Ordinal)) found = true;

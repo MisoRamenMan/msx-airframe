@@ -80,7 +80,7 @@ public class PreviewView : Control
 public class MainForm : Form
 {
     public const string AppName = "MSX AirFrame";
-    public const string AppVersion = "1.2";
+    public const string AppVersion = "1.3";
 
     // 画面モードの選択肢 (表示名, モード)
     static readonly KeyValuePair<string, MsxMode>[] ModeItems = {
@@ -616,7 +616,7 @@ public class MainForm : Form
             "  AIRFRAME.BIN … MSX 側の表示プログラム\n" +
             "  AUTOEXEC.BAS … MSX の起動時に AIRFRAME.BIN を動かす\n\n" +
             "すでにほかの AUTOEXEC.BAS がある場合は、AUTOEXEC.BAK という名前で残します。\n" +
-            "アプリ棚 (AirDesk) があるときは AUTOEXEC.BAS には触らず、棚に AirFrame を登録します。\n" +
+            "AirDesk のランチャーがあるときは AUTOEXEC.BAS には触らず、ランチャーに AirFrame を登録します。\n" +
             "MSX がディスクを読んでいる最中に書き込むと ESERAMair が止まることがあるので、MSX は BASIC の画面 (Ok) か電源オフにしておいてください。\n\n書き込みますか？",
             AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (r != DialogResult.OK) return;
@@ -630,10 +630,10 @@ public class MainForm : Form
             settings["host"] = host;
             SetStatus("MSX 側の準備ができました");
             if (backup == "SHELF")
-                MessageBox.Show(this, "AIRFRAME.BIN を書き込み、アプリ棚 (AirDesk) に AirFrame を登録しました。" +
-                    "\n\nMSX のアプリ棚から AirFrame を起動すると「Waiting for a picture from PC...」と表示されます。" +
+                MessageBox.Show(this, "AIRFRAME.BIN を書き込み、AirDesk のランチャーに AirFrame を登録しました。" +
+                    "\n\nMSX のランチャーから AirFrame を起動すると「Waiting for a picture from PC...」と表示されます。" +
                     "\nそのあと、このアプリで「▶ MSX に送る」を押してください。" +
-                    "\n(電源 ON で自動起動したいときは、アプリ棚で AirFrame を選んで A キー)",
+                    "\n(電源 ON で自動起動したいときは、ランチャーで AirFrame を選んで A キー)",
                     AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show(this, "書き込みました。" + (backup != null ? "\n(元の AUTOEXEC.BAS は AUTOEXEC.BAK として残しました)" : "") +
