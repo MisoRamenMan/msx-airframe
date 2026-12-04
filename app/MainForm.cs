@@ -596,7 +596,7 @@ public class MainForm : Form
             settings["host"] = host;
             msxLabel.Text = info.Describe() + string.Format("  空き {0}KB", free / 1024);
             string s = "ESERAMair につながりました。" + info.Describe();
-            if (state != "ours") s += "。MSX 側がまだ準備されていません (「MSX 側を準備…」)";
+            if (state != "ours" && state != "shelf") s +="。MSX 側がまだ準備されていません (「MSX 側を準備…」)";
             SetStatus(s);
             UpdatePreviewLabel();
         }
@@ -615,6 +615,7 @@ public class MainForm : Form
             "  AIRFRAME.BIN … MSX 側の表示プログラム\n" +
             "  AUTOEXEC.BAS … MSX の起動時に AIRFRAME.BIN を動かす\n\n" +
             "すでにほかの AUTOEXEC.BAS がある場合は、AUTOEXEC.BAK という名前で残します。\n" +
+            "アプリ棚 (AirDesk) があるときは AUTOEXEC.BAS には触らず、棚に AirFrame を登録します。\n" +
             "MSX がディスクを読んでいる最中に書き込むと ESERAMair が止まることがあるので、MSX は BASIC の画面 (Ok) か電源オフにしておいてください。\n\n書き込みますか？",
             AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (r != DialogResult.OK) return;
@@ -627,9 +628,16 @@ public class MainForm : Form
             string backup = await Task.Run(() => new EseramClient(host).Setup(bin));
             settings["host"] = host;
             SetStatus("MSX 側の準備ができました");
-            MessageBox.Show(this, "書き込みました。" + (backup != null ? "\n(元の AUTOEXEC.BAS は AUTOEXEC.BAK として残しました)" : "") +
-                "\n\nMSX を再起動すると「Waiting for a picture from PC...」と表示されます。\nそのあと、このアプリで「▶ MSX に送る」を押してください。",
-                AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (backup == "SHELF")
+                MessageBox.Show(this, "AIRFRAME.BIN を書き込み、アプリ棚 (AirDesk) に AirFrame を登録しました。" +
+                    "\n\nMSX のアプリ棚から AirFrame を起動すると「Waiting for a picture from PC...」と表示されます。" +
+                    "\nそのあと、このアプリで「▶ MSX に送る」を押してください。" +
+                    "\n(電源 ON で自動起動したいときは、アプリ棚で AirFrame を選んで A キー)",
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                MessageBox.Show(this, "書き込みました。" + (backup != null ? "\n(元の AUTOEXEC.BAS は AUTOEXEC.BAK として残しました)" : "") +
+                    "\n\nMSX を再起動すると「Waiting for a picture from PC...」と表示されます。\nそのあと、このアプリで「▶ MSX に送る」を押してください。",
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {

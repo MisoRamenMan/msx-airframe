@@ -27,6 +27,7 @@ MSX: AIRFRAME.BIN ── 2 秒ごとに AIRFRAME.REQ を確認 ──▶ 裏の 
 1. `.\build.ps1` → `build\AirFrame.exe` を起動
 2. ESERAMair のアドレス（例 `192.168.1.50`）を入れて「接続確認」
 3. 「MSX 側を準備…」で `AIRFRAME.BIN` と `AUTOEXEC.BAS` を書き込み、MSX を再起動（最初の 1 回だけ）。すでにほかの `AUTOEXEC.BAS` がある場合は `AUTOEXEC.BAK` として残します（`AUTOEXEC.BAK` がまだないときだけ）
+   - ESERAMair にアプリ棚（AirDesk の `AIRDESK.CAT`）があるときは、`AUTOEXEC.BAS` には触らず、棚に AirFrame を登録します。MSX のアプリ棚から AirFrame を起動してください
 4. 画像ファイル（PNG・JPEG・BMP・GIF・TIFF）をドラッグ＆ドロップ（「開く…」、Ctrl+V の貼り付け、フォルダごとのドロップも可）
 5. 切り抜き枠で範囲を決める。枠の比率は MSX の画面に固定です
    - 枠の中をドラッグで移動、四隅で大きさ、ホイールで拡大縮小、ダブルクリックで画像いっぱい、矢印キーで 1 ドット（Shift で 10 ドット）
@@ -114,7 +115,7 @@ MSX を起動し直したときは、前に送った絵は出さず、待ち受�
 
 - **変換エンジン**（`tests/ConvTest.cs`）: 合成したイラストを全モード×全ディザで変換し、画質（PSNR）、ファイル形式の往復、処理時間、はみ出した切り抜き、単色画像、情報帯の色（黒・灰・白がどのモードでもそのまま出るか）などを確認。見比べ用に `build\conv-*.png` を書き出します。`.\tests\run-tests.ps1 -Images 絵.png` で手持ちの画像も試せます。
 - **MSX 側**（`tests/Emu.cs`、Z80 エミュレータ）: VDP（VRAM 128KB・レジスタ・パレット）と BDOS をまねて AIRFRAME.BIN を動かし、5 つのモード（情報帯つき）でページを交互に切り替えながら、**VDP の状態から描いた画面が変換結果と 1 ドットも違わない**ことを確認。読み直し、ビープ、ESC での復帰、起動時に前の依頼を表示しないこと、MSX2 での SCREEN 10〜12 の拒否、MSX1 / VRAM 64KB での停止も確認します。画面は `build\emu-*.png`。
-- **通信**（`tests/test-client.ps1`）: ESERAMair を模したサーバーで、送信・古い画像の片付け・空き容量不足・MSX 側の準備（AUTOEXEC.BAK）・機種の読み取りを確認。
+- **通信**（`tests/test-client.ps1`）: ESERAMair を模したサーバーで、送信・古い画像の片付け・空き容量不足・MSX 側の準備（AUTOEXEC.BAK・アプリ棚への登録）・機種の読み取りを確認。
 
 ## 動作確認
 

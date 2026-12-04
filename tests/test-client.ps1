@@ -52,6 +52,22 @@ try {
     $c.PutFile('AUTOEXEC.BAS', [Text.Encoding]::ASCII.GetBytes("10 PRINT 1`r`n"))
     Check ($null -eq $c.Setup($bin) -and ([Text.Encoding]::ASCII.GetString($c.GetFile('AUTOEXEC.BAK')) -match 'OTHER')) 'AUTOEXEC.BAK が既にあれば上書きしない'
 
+    # アプリ棚 (AirDesk) があれば AUTOEXEC.BAS に触らず棚に登録する
+    $sj = [Text.Encoding]::GetEncoding(932)
+    $c.PutFile('AUTOEXEC.BAS', [Text.Encoding]::ASCII.GetBytes("10 RUN `"AIRDESK.BAS`"`r`n"))
+    $c.PutFile('AIRDESK.CAT', $sj.GetBytes("AIRDESK1`r`nKEYCHK`r`n3`r`nKEYCHK,KEY`r`n"))
+    Check ($c.AutoexecState() -eq 'shelf-new') '棚はあるが未登録'
+    Check ($c.Setup($bin) -eq 'SHELF') '棚に登録する'
+    Check ($c.AutoexecState() -eq 'shelf') '棚に登録済み'
+    Check ([Text.Encoding]::ASCII.GetString($c.GetFile('AUTOEXEC.BAS')) -eq "10 RUN `"AIRDESK.BAS`"`r`n") '棚: AUTOEXEC.BAS はそのまま'
+    Check ([Text.Encoding]::ASCII.GetString($c.GetFile('AIRFRAME.APP')) -eq "10 CLEAR 200,&HA000:BLOAD`"AIRFRAME.BIN`":DEFUSR=&HA000:A=USR(0)`r`n20 RUN `"AIRDESK.BAS`"`r`n" + [char]0x1A) '棚: AIRFRAME.APP (終わると棚に戻る)'
+    Check ($sj.GetString($c.GetFile('AIRDESK.CAT')) -eq "AIRDESK1`r`nKEYCHK`r`n3`r`nKEYCHK,KEY`r`nAIRFRAME,AirFrame  ｲﾗｽﾄ ﾋﾞｭｰﾜ`r`n") '棚: 一覧に追加'
+    $c.PutFile('AIRDESK.CAT', $sj.GetBytes("AIRDESK1`r`nAIRFRAME`r`n5`r`nAIRFRAME,My Frame`r`n"))
+    [void]$c.Setup($bin)
+    Check ($sj.GetString($c.GetFile('AIRDESK.CAT')) -eq "AIRDESK1`r`nAIRFRAME`r`n5`r`nAIRFRAME,My Frame`r`n") '棚: 登録済みならタイトルと自動起動はそのまま'
+    $c.DeleteFile('AIRDESK.CAT'); $c.DeleteFile('AIRFRAME.APP')
+    Check ($c.AutoexecState() -eq 'other') '棚がなくなれば今までどおり'
+
     # MSX の機種
     $c.PutFile('AIRFRAME.STS', [Text.Encoding]::ASCII.GetBytes("AIRFRAME 1 V9958 128K`r`n"))
     $i = $c.GetMsxInfo()

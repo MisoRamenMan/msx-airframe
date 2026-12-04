@@ -229,9 +229,12 @@ public class EseramClient
         return Encoding.ASCII.GetString(b).IndexOf(BinFile, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    // ESERAMair の AUTOEXEC.BAS: "none" = なし / "ours" = このアプリが書いたもの / "other" = ほかのもの
+    // ESERAMair の状態: "shelf" = アプリ棚 (AirDesk) に登録済み / "shelf-new" = 棚はあるが未登録
+    //  / AUTOEXEC.BAS が "none" = なし / "ours" = このアプリが書いたもの / "other" = ほかのもの
     public string AutoexecState()
     {
+        var cat = GetFile(ShelfCatalog);
+        if (cat != null) return ReadShelf(cat).Exists(l => l.StartsWith(ShelfId + ",", StringComparison.Ordinal)) ? "shelf" : "shelf-new";
         var b = GetFile("AUTOEXEC.BAS");
         if (b == null) return "none";
         return IsOurAutoexec(b) ? "ours" : "other";
@@ -242,9 +245,16 @@ public class EseramClient
 
     // AIRFRAME.BIN と自動起動の AUTOEXEC.BAS を書き込む。
     // ほかの AUTOEXEC.BAS があれば AUTOEXEC.BAK として残す (BAK が既にあれば上書きしない)。
-    // 戻り値: 残したら "AUTOEXEC.BAK"、それ以外は null
+    // アプリ棚 (AirDesk) があるときは AUTOEXEC.BAS に触らず、棚に登録する。
+    // 戻り値: 棚に登録したら "SHELF"、AUTOEXEC.BAS を残したら "AUTOEXEC.BAK"、それ以外は null
     public string Setup(byte[] viewerBin)
     {
+        var cat = GetFile(ShelfCatalog);
+        if (cat != null)
+        {
+            SetupShelf(viewerBin, cat);
+            return "SHELF";
+        }
         string backup = null;
         var cur = GetFile("AUTOEXEC.BAS");
         if (cur != null && !IsOurAutoexec(cur) && !FileExists("AUTOEXEC.BAK"))
@@ -257,5 +267,41 @@ public class EseramClient
         b.Add(0x1A);
         PutFile("AUTOEXEC.BAS", b.ToArray());
         return backup;
+    }
+
+    // ---- アプリ棚 (AirDesk) ----
+    //  AIRDESK.CAT: 1 行目 AIRDESK1 / 2 行目 自動起動する ID / 3 行目 待ち秒数 / 4 行目から "ID,タイトル"
+    //  (MSX の文字コード = 半角カナは Shift_JIS の 1 バイト文字と同じ)
+    public const string ShelfCatalog = "AIRDESK.CAT";
+    const string ShelfId = "AIRFRAME";
+    const string ShelfTitle = "AirFrame  ｲﾗｽﾄ ﾋﾞｭｰﾜ";
+    // 起動用の BASIC: ビューアを起動し、ESC で BASIC に戻ったら棚に戻る
+    public const string ShelfAppText =
+        "10 CLEAR 200,&HA000:BLOAD\"AIRFRAME.BIN\":DEFUSR=&HA000:A=USR(0)\r\n20 RUN \"AIRDESK.BAS\"\r\n";
+
+    static List<string> ReadShelf(byte[] cat)
+    {
+        var lines = new List<string>(Encoding.GetEncoding(932).GetString(cat).TrimEnd('\x1A').Replace("\r\n", "\n").Split('\n'));
+        while (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
+        if (lines.Count < 3 || lines[0] != "AIRDESK1") throw new Exception(ShelfCatalog + " の形式が違います");
+        return lines;
+    }
+
+    void SetupShelf(byte[] viewerBin, byte[] cat)
+    {
+        var lines = ReadShelf(cat);
+        // すでに棚にあればタイトルは利用者のものを残す
+        bool found = false;
+        for (int i = 3; i < lines.Count; i++)
+            if (lines[i].StartsWith(ShelfId + ",", StringComparison.Ordinal)) found = true;
+        var b = new List<byte>(Encoding.ASCII.GetBytes(ShelfAppText));
+        b.Add(0x1A);
+        PutFile(BinFile, viewerBin);
+        PutFile(ShelfId + ".APP", b.ToArray());
+        if (!found)
+        {
+            lines.Add(ShelfId + "," + ShelfTitle);
+            PutFile(ShelfCatalog, Encoding.GetEncoding(932).GetBytes(string.Join("\r\n", lines) + "\r\n"));
+        }
     }
 }
