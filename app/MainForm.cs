@@ -159,7 +159,8 @@ public class MainForm : Form
         var setupBtn = new ToolStripButton("MSX 側を準備…") { ToolTipText = "ESERAMair に AIRFRAME.BIN と AUTOEXEC.BAS を書き込む" };
         setupBtn.Click += (s, e) => SetupMsx();
         hostBox = new TextBox { Width = 150 };
-        var hostHost = new ToolStripControlHost(hostBox);
+        // AutoSize のままだと文字が空のとき幅がほぼ 0 になり、入力できなくなる
+        var hostHost = new ToolStripControlHost(hostBox) { AutoSize = false, Width = 150 };
         var checkBtn = new ToolStripButton("接続確認");
         checkBtn.Click += (s, e) => CheckConnection();
         msxLabel = new Label { AutoSize = true, ForeColor = Color.DimGray, BackColor = Color.Transparent, Padding = new Padding(4, 4, 0, 0) };
@@ -744,7 +745,8 @@ public class MainForm : Form
     void ApplySettings()
     {
         string host;
-        hostBox.Text = settings.TryGetValue("host", out host) ? host : "eseram.local";
+        // 空で保存されていたら初期値に戻す (空のままだと接続できない)
+        hostBox.Text = settings.TryGetValue("host", out host) && host.Trim().Length > 0 ? host : "eseram.local";
         int mode = SettingInt("mode", 8);
         int mi = Array.FindIndex(ModeItems, m => (int)m.Value == mode);
         modeBox.SelectedIndex = mi < 0 ? 2 : mi;
