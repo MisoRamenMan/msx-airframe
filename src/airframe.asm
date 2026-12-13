@@ -406,6 +406,8 @@ desk_answer:
         ld      (rd_n),hl       ; 長さ
         ld      hl,fn_dsts
         call    make_fcb
+        ld      a,1             ; AIRDESK.* はいつも A: (ESERAMair)。SD カードのフォルダから動いても PC の依頼を読めるように
+        ld      (fcb),a
         ld      de,fcb
         ld      c,F_CREATE
         call    BDOS
@@ -435,6 +437,8 @@ dstrcpy:
 read_dreq:
         ld      hl,fn_dreq
         call    make_fcb
+        ld      a,1             ; AIRDESK.* はいつも A: (ESERAMair)。SD カードのフォルダから動いても PC の依頼を読めるように
+        ld      (fcb),a
         ld      de,fcb
         ld      c,F_OPEN
         call    BDOS
@@ -936,7 +940,9 @@ gfx_exit:
 ; ---------------------------------------------------------------------------
 ; FCB
 ; ---------------------------------------------------------------------------
+;  ファイルを開く前と閉じたあとに dos_flush する (ESERAMair のディスクは PC からも書き換わるため)
 make_fcb:
+        call    dos_flush
         push    hl
         ld      hl,fcb
         ld      (hl),0
@@ -995,7 +1001,37 @@ fcb_setup:
 fcb_close:
         ld      de,fcb
         ld      c,F_CLOSE
-        jp      BDOS
+        call    BDOS
+        jp      dos_flush
+
+; MSX-DOS2 で動いているとき (SD Mapper などでメモリが増えると Nextor は DOS2 になる) は、DOS2 が覚えている
+;  FAT・フォルダ・中身を書き出してから捨てる (_FLUSH B=FFh すべてのドライブ, D=FFh 捨てる)。DOS1 では何もしない。
+;  ESERAMair のディスクは PC からも書き換わるので、古い覚えのまま書くと PC が書いたファイルを壊すことがある
+;  (2026-12-13 に ERA Launcher で AUTOEXEC.BAS が読めなくなった。ERA Launcher の airdeskq.inc の aq_flush と同じ)
+;  A BC DE を壊す
+dos_flush:
+        ld      a,(dosver)
+        or      a
+        jr      nz,.k
+        ld      b,0             ; DOS1 では B が変わらない
+        ld      c,6Fh           ; _DOSVER
+        call    BDOS
+        ld      a,b
+        cp      2
+        ld      a,1
+        jr      c,.s
+        inc     a
+.s:     ld      (dosver),a
+.k:     cp      2
+        ret     nz
+        push    hl
+        ld      b,0FFh
+        ld      d,0FFh
+        ld      c,5Fh           ; _FLUSH
+        call    BDOS
+        pop     hl
+        ret
+dosver: db      0               ; 0 = まだ調べていない、1 = DOS1、2 = DOS2
 
 upcase: cp      'a'
         ret     c
