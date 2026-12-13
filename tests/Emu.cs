@@ -23,6 +23,7 @@ public static class Emu
     static Dictionary<string, byte[]> files;
     static int dta;
     static StringBuilder console;
+    static bool unapi;      // ESERAMair の TCP/IP UNAPI (FW v1.4 から) があるか。IP は 192.168.1.9
     static int beeps, initxt, afiOpens;
     static bool exited;
     const ushort Sentinel = 0xFFFE;
@@ -48,6 +49,7 @@ public static class Emu
         int start = bin[1] | bin[2] << 8;
         Array.Copy(bin, 7, cpu.Mem, start, bin.Length - 7);
         cpu.Mem[0x002D] = (byte)(id == 0 ? 1 : 2);   // MSXVER
+        cpu.Mem[0xFB20] = (byte)(unapi ? 1 : 0);     // HOKVLD (EXTBIO がある)
         cpu.Mem[0xFAFC] = 0x04;                      // MODE: VRAM 128KB
         cpu.Mem[0xFFE7] = 0x08;                      // RG8SAV
         cpu.Mem[0xFFE8] = 0x00;                      // RG9SAV (NTSC)
@@ -84,7 +86,7 @@ public static class Emu
 
     static bool Bios(ushort pc)
     {
-        if (pc >= 0x0200 && pc != 0xF37D) return false;
+        if (pc >= 0x0200 && pc != 0xF37D && pc != 0xFFCA) return false;
         switch (pc)
         {
             case 0xF37D: Bdos(); break;
@@ -92,6 +94,15 @@ public static class Emu
             case 0x0156: break;                              // KILBUF
             case 0x00C0: beeps++; break;                     // BEEP
             case 0x006C: initxt++; vreg[0] = 0; vreg[1] = 0x70; vreg[2] = 0; break;   // INITXT
+            case 0xFFCA:                                     // EXTBIO: UNAPI "TCP/IP" を探す
+                if (cpu.DE != 0x2222 || Encoding.ASCII.GetString(cpu.Mem, 0xF847, 7) != "TCP/IP\0") throw new Exception("想定外の EXTBIO");
+                if (cpu.A == 0) cpu.B = (byte)(unapi ? 1 : 0);
+                else if (cpu.A == 1) { cpu.A = 1; cpu.B = 0xFF; cpu.HL = 0x4100; }
+                break;
+            case 0x001C:                                     // CALSLT: TCPIP_GET_IPINFO (自分の IP)
+                if (cpu.IX != 0x4100 || cpu.IY >> 8 != 1 || cpu.A != 2 || cpu.B != 1) throw new Exception("想定外の CALSLT");
+                cpu.A = 0; cpu.HL = 0xA8C0; cpu.DE = 0x0901;     // 192.168.1.9 (L.H.E.D)
+                break;
             default: throw new Exception("想定外の BIOS 呼び出し " + pc.ToString("X4"));
         }
         cpu.PC = cpu.Pop();
@@ -325,6 +336,16 @@ public static class Emu
         Run(300);
         Check(!exited, "待機している");
         Check(console.ToString().Contains("Waiting") && console.ToString().Contains("V9958"), "待機画面: " + console.ToString().Replace("\r\n", " | ").Replace("\f", ""));
+        Check(console.ToString().Contains("\r\nESERAMair: eseram.local\r\n"), "TCP/IP UNAPI がなければ ESERAMair の名前を出す");
+        unapi = true;
+        Boot(2);
+        Run(300);
+        Check(console.ToString().Contains("V9958 (MSX2+) SCREEN 5/7/8/10/11/12\r\nESERAMair: 192.168.1.9\r\n\r\nWaiting"),
+              "待機画面に ESERAMair の IP (TCP/IP UNAPI): " + console.ToString().Replace("\r\n", " | ").Replace("\f", ""));
+        unapi = false;
+        files = new Dictionary<string, byte[]>();
+        Boot(2);
+        Run(300);
         Check(files.ContainsKey("AIRFRAME.STS") && Encoding.ASCII.GetString(files["AIRFRAME.STS"]) == "AIRFRAME 1 V9958 128K\r\n", "AIRFRAME.STS = V9958 128K");
         Check(vreg[0] == 0 && vreg[1] == 0x70, "まだテキスト画面のまま");
 

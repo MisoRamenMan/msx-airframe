@@ -40,6 +40,25 @@ public class EseramClient
         BaseUrl = "http://" + h;
     }
 
+    public const string DefaultHost = "eseram.local";
+
+    // つながるアドレス: まず指定のアドレス、IP アドレスで指定していてだめなら (DHCP で IP が変わった)
+    //  名前 (eseram.local)。どちらも答えなければ null。確かめは状態の問い合わせ (GET /fat/status、短い時間切れ) で
+    //  する (ESERAMair の Pico は同時に 1 つしか受け付けないので、中身のない TCP 接続は使わない)
+    public static string PickHost(string host)
+    {
+        var u = new Uri(new EseramClient(host).BaseUrl);
+        if (Answers(host, 2500)) return host;
+        IPAddress ip;
+        if (!IPAddress.TryParse(u.Host, out ip)) return null;
+        return Answers(DefaultHost, 5000) ? DefaultHost : null;
+    }
+
+    static bool Answers(string host, int timeoutMs)
+    {
+        try { return new EseramClient(host) { TimeoutMs = timeoutMs }.Request("GET", "/fat/status", null).Ok; }
+        catch (Exception) { return false; }
+    }
     public EseramResponse Request(string method, string path, byte[] body)
     {
         var req = (HttpWebRequest)WebRequest.Create(BaseUrl + path);

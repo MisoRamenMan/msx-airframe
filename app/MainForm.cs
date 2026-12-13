@@ -558,7 +558,7 @@ public class MainForm : Form
                 }
                 img = CurrentImage();
                 byte[] afi = img.ToAfi();
-                string host = hostBox.Text;
+                string host = await HostToUse();
                 SetStatus("送信中… (" + afi.Length / 1024 + "KB)");
                 string name = await Task.Run(() => new EseramClient(host).Show(afi));
                 nextSendAllowed = DateTime.Now.AddSeconds(SendGapSeconds);
@@ -568,6 +568,7 @@ public class MainForm : Form
         }
         catch (Exception ex)
         {
+            okHost = null;     // 次は確かめ直す (IP が変わったかもしれない)
             SetStatus("送れませんでした");
             MessageBox.Show(this, ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -578,9 +579,28 @@ public class MainForm : Form
         }
     }
 
+    // 使うアドレス。IP アドレスでつながらなければ eseram.local に切り替えて、欄も直す (IP は DHCP で変わるため)
+    //  一度つながったアドレスは確かめ直さない (送るたびに問い合わせを増やさないため)
+    string okHost;
+    async Task<string> HostToUse()
+    {
+        string h = hostBox.Text;
+        if (h == okHost) return h;
+        string p = await Task.Run(() => { try { return EseramClient.PickHost(h); } catch (Exception) { return null; } });
+        if (p == null) return h;    // どちらも答えない: そのまま進めて、いつものエラーを出す
+        okHost = p;
+        if (p != h)
+        {
+            hostBox.Text = p;
+            settings["host"] = p;
+            SetStatus(h + " につながらないので、" + p + " にしました (ESERAMair の IP は変わることがあります)");
+        }
+        return p;
+    }
+
     async void CheckConnection()
     {
-        string host = hostBox.Text;
+        string host = await HostToUse();
         SetStatus("確認中…");
         msxLabel.Text = "";
         try
@@ -603,6 +623,7 @@ public class MainForm : Form
         }
         catch (Exception ex)
         {
+            okHost = null;
             SetStatus("つながりません");
             MessageBox.Show(this, ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -610,7 +631,7 @@ public class MainForm : Form
 
     async void SetupMsx()
     {
-        string host = hostBox.Text;
+        string host = await HostToUse();
         var r = MessageBox.Show(this,
             "ESERAMair に次のファイルを書き込みます。\n\n" +
             "  AIRFRAME.BIN … MSX 側の表示プログラム\n" +
@@ -633,7 +654,7 @@ public class MainForm : Form
                 MessageBox.Show(this, "AIRFRAME.BIN を書き込み、AirDesk のランチャーに AirFrame を登録しました。" +
                     "\n\nMSX のランチャーから AirFrame を起動すると「Waiting for a picture from PC...」と表示されます。" +
                     "\nそのあと、このアプリで「▶ MSX に送る」を押してください。" +
-                    "\n(電源 ON で自動起動したいときは、ランチャーで AirFrame を選んで A キー)",
+                    "",
                     AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show(this, "書き込みました。" + (backup != null ? "\n(元の AUTOEXEC.BAS は AUTOEXEC.BAK として残しました)" : "") +

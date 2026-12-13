@@ -41,6 +41,10 @@ F_RDBLK     equ 27h
 
 MSXVER      equ 002Dh       ; 0=MSX1 1=MSX2 2=MSX2+ 3=turboR
 INITXT      equ 006Ch
+CALSLT      equ 001Ch
+HOKVLD      equ 0FB20h      ; bit0 = 拡張 BIOS (EXTBIO) がある
+EXTBIO      equ 0FFCAh
+ARG         equ 0F847h      ; UNAPI の名前を置く場所
 BEEP        equ 00C0h
 MODE        equ 0FAFCh      ; bit2-1: VRAM 00=16K 01=64K 10=128K
 RG8SAV      equ 0FFE7h
@@ -109,6 +113,15 @@ start:
         jr      z,.p
         ld      hl,msg_v9958
 .p:     call    puts
+        call    ip_get          ; ESERAMair の IP アドレス (PC のアプリが eseram.local でつながらないときに使う)
+        ld      hl,msg_ip
+        call    puts
+        ld      hl,ipbuf
+        ld      a,(hl)
+        or      a
+        jr      nz,.ip
+        ld      hl,msg_ipname   ; わからない (ESERAMair のファームウェアが v1.4 より前など) ときは名前
+.ip:    call    puts
         ld      hl,msg_wait
         call    puts
         call    write_status
@@ -1072,6 +1085,115 @@ skip_sp:
         inc     hl
         jr      skip_sp
 
+; ESERAMair の IP アドレスを TCP/IP UNAPI (ESERAMair の Nextor ドライバ、FW v1.4 から) で調べて ipbuf に
+;  "192.168.1.9" の形で入れる。UNAPI がない・ROM でない・エラー・0.0.0.0 なら ipbuf は空のまま
+;  (ERA Launcher の ip_get と同じ)
+ip_get:
+        xor     a
+        ld      (ipbuf),a
+        ld      a,(HOKVLD)
+        rrca
+        ret     nc
+        call    .name
+        xor     a
+        ld      b,a
+        ld      de,2222h
+        call    EXTBIO          ; -> B = 見つかった数
+        ld      a,b
+        or      a
+        ret     z
+        call    .name           ; ARG がこわされていてもいいように置き直す
+        ld      a,1
+        ld      de,2222h
+        call    EXTBIO          ; -> A = スロット、B = セグメント (FFh = ROM)、HL = 入口
+        ld      (ipent),hl
+        ld      c,a
+        ld      a,h
+        cp      0C0h
+        jr      nc,.p3          ; ページ 3 なら直接呼ぶ
+        ld      a,b
+        inc     a
+        ret     nz              ; マッパーの RAM にあるものは呼ばない
+        push    hl
+        pop     ix
+        ld      h,c
+        ld      l,0
+        push    hl
+        pop     iy
+        ld      a,2             ; TCPIP_GET_IPINFO
+        ld      b,1             ; 自分の IP アドレス
+        call    CALSLT
+        ei
+        jr      .got
+.p3:    ld      a,2
+        ld      b,1
+        call    .jp
+.got:   or      a
+        ret     nz              ; エラー
+        ld      (ipraw),hl      ; L.H.E.D の順
+        ld      (ipraw + 2),de
+        ld      a,h
+        or      l
+        or      d
+        or      e
+        ret     z               ; まだ決まっていない (0.0.0.0)
+        ld      hl,ipraw
+        ld      de,ipbuf
+        ld      b,4
+.o:     ld      a,(hl)
+        push    hl
+        ld      c,0             ; 0 を書くのは、上の桁を書いたあとだけ
+        ld      h,100
+        call    .dig
+        ld      h,10
+        call    .dig
+        add     a,'0'
+        ld      (de),a
+        inc     de
+        ld      a,'.'
+        ld      (de),a
+        inc     de
+        pop     hl
+        inc     hl
+        djnz    .o
+        dec     de
+        ld      a,13            ; 最後の "." を CR LF に
+        ld      (de),a
+        inc     de
+        ld      a,10
+        ld      (de),a
+        inc     de
+        xor     a
+        ld      (de),a
+        ret
+; A を H で割った商を 1 桁書く (上の桁がなく 0 なら書かない) -> A = 余り
+.dig:   ld      l,'0'
+.d:     cp      h
+        jr      c,.w
+        sub     h
+        inc     l
+        jr      .d
+.w:     push    af
+        ld      a,l
+        cp      '0'
+        jr      nz,.put
+        ld      a,c
+        or      a
+        jr      z,.skip
+        ld      a,l
+.put:   ld      (de),a
+        inc     de
+        ld      c,1
+.skip:  pop     af
+        ret
+.name:  ld      hl,str_tcpip
+        ld      de,ARG
+        ld      bc,7
+        ldir
+        ret
+.jp:    ld      hl,(ipent)
+        jp      (hl)
+
 puts:   ld      a,(hl)
         or      a
         ret     z
@@ -1112,6 +1234,12 @@ sts_end:
 msg_title:      db      12, "MSX AirFrame for ESERAM Air", 13, 10, 13, 10, 0
 msg_v9938:      db      "VDP: V9938 (MSX2)  SCREEN 5/7/8", 13, 10, 0
 msg_v9958:      db      "VDP: V9958 (MSX2+) SCREEN 5/7/8/10/11/12", 13, 10, 0
+msg_ip:         db      "ESERAMair: ", 0
+msg_ipname:     db      "eseram.local", 13, 10, 0
+str_tcpip:      db      "TCP/IP", 0
+ipent:          dw      0
+ipraw:          ds      4
+ipbuf:          ds      18              ; "255.255.255.255" CR LF 0
 msg_wait:       db      13, 10, "Waiting for a picture from PC...", 13, 10
                 db      "ESC: back to BASIC", 13, 10, 13, 10, 0
 msg_msx1:       db      "MSX2 or later is required.", 13, 10, 0
