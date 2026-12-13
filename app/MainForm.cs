@@ -80,7 +80,7 @@ public class PreviewView : Control
 public class MainForm : Form
 {
     public const string AppName = "MSX AirFrame";
-    public const string AppVersion = "1.3";
+    public const string AppVersion = "1.3.1";
 
     // 画面モードの選択肢 (表示名, モード)
     static readonly KeyValuePair<string, MsxMode>[] ModeItems = {
